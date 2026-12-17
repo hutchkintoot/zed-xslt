@@ -1,0 +1,24 @@
+id = "xslt-saxon"
+name = "XSLT (Saxon)"
+version = "0.1.0"
+schema_version = 1
+authors = ["hutchkintoot"]
+description = "XSLT 1.0, 2.0 and 3.0 with Saxon-HE: diagnostics, completion, navigation, transformation scenarios and a debugger."
+repository = "https://omarchy.tail226b31.ts.net/hutchkintoot/zed-saxon-plugin"
+
+# Same grammar and revision as the XML extension.
+[grammars.xml]
+repository = "https://github.com/tree-sitter-grammars/tree-sitter-xml"
+rev = "5000ae8f22d11fbe93939b05c1e37cf21117162d"
+path = "xml"
+
+[language_servers.xslt-ls]
+name = "XSLT Language Server"
+languages = ["XSLT"]
+
+[language_servers.xslt-ls.language_ids]
+XSLT = "xslt"
+
+[debug_adapters.XSLT]
+
+[debug_locators.xslt]
