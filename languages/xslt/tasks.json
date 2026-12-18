@@ -2,25 +2,26 @@
   {
     "label": "XSLT: run $ZED_FILENAME",
     "command": "xslt",
-    "args": ["run", "$ZED_FILE"],
+    "args": [
+      "run",
+      "$ZED_FILE"
+    ],
     "cwd": "$ZED_WORKTREE_ROOT",
-    "tags": ["xslt-run"],
+    "tags": [
+      "xslt-run"
+    ],
     "use_new_terminal": false,
     "allow_concurrent_runs": false,
     "reveal": "always"
   },
   {
-    "label": "XSLT: run $ZED_FILENAME and open the output",
-    "command": "xslt",
-    "args": ["run", "$ZED_FILE", "--open"],
-    "cwd": "$ZED_WORKTREE_ROOT",
-    "tags": ["xslt-run"],
-    "reveal": "always"
-  },
-  {
     "label": "XSLT: pick a scenario for $ZED_FILENAME",
     "command": "xslt",
-    "args": ["run", "$ZED_FILE", "--pick"],
+    "args": [
+      "run",
+      "$ZED_FILE",
+      "--pick"
+    ],
     "cwd": "$ZED_WORKTREE_ROOT",
     "reveal": "always"
   }

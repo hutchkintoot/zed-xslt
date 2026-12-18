@@ -71,8 +71,7 @@ Scenarios, like Oxygen's transformation scenarios, live in `.zed/xslt.json` in t
 
 The ▶ next to the stylesheet's root element (or **task: spawn**) offers:
 
-- **XSLT: run FILE** — `xslt run FILE`
-- **XSLT: run FILE and open the output** — opens the output file in Zed afterwards
+- **XSLT: run FILE** — `xslt run FILE`; when the run writes an output file, it opens in Zed
 - **XSLT: pick a scenario** — lists the scenarios and asks for one in the terminal
 
 `xslt run FILE` picks what to do like this:
@@ -82,7 +81,7 @@ The ▶ next to the stylesheet's root element (or **task: spawn**) offers:
 3. An XML document without a scenario uses its `<?xml-stylesheet href="…"?>`.
 
 Errors and `xsl:message` output appear as `file:line:col: …`, which Zed's terminal links to the source.
-From the shell: `xslt run FILE [--scenario NAME | --pick] [--open]`, `xslt scenarios`.
+From the shell: `xslt run FILE [--scenario NAME | --pick] [--no-open]`, `xslt scenarios`. The output file opens in Zed (`zed`, then `zeditor`; set `XSLT_EDITOR` to use another command); `--no-open` skips that.
 
 Saxon-HE runs all three versions: `version="1.0"` stylesheets in backwards-compatible mode, 2.0 and 3.0 natively (with XPath 3.1). Schema-aware processing (`xsl:import-schema`), streaming and other Saxon-PE/EE features are not available.
 
