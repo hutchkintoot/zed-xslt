@@ -1,17 +1,28 @@
-//! Zed extension for XSLT 1.0–3.0. The work is done by `xslt-tools.jar` (Saxon-HE):
-//! `java -jar xslt-tools.jar lsp` is the language server and `... dap` the debug adapter.
+//! Zed extension for XSLT 1.0–3.0. The work is done by xslt-tools
+//! (<https://github.com/hutchkintoot/xslt-tools>, Saxon-HE): `java -jar xslt-tools.jar lsp`
+//! is the language server and `... dap` the debug adapter. The jar is downloaded from the
+//! latest xslt-tools release unless `lsp.xslt-ls.settings.jar` points at one.
+
+use std::fs;
 
 use zed_extension_api::{
     self as zed, serde_json, settings::LspSettings, DebugAdapterBinary, DebugConfig, DebugRequest,
-    DebugScenario, DebugTaskDefinition, LanguageServerId, StartDebuggingRequestArguments,
+    DebugScenario, DebugTaskDefinition, DownloadedFileType, GithubReleaseOptions,
+    LanguageServerId, LanguageServerInstallationStatus, StartDebuggingRequestArguments,
     StartDebuggingRequestArgumentsRequest, TaskTemplate, Worktree,
 };
 
 const SERVER_ID: &str = "xslt-ls";
 const ADAPTER: &str = "XSLT";
-const DEFAULT_JAR: &str = ".local/share/xslt-tools/xslt-tools.jar";
+const SERVER_REPO: &str = "hutchkintoot/xslt-tools";
+/// Downloaded jars are stored as `xslt-tools-VERSION.jar` in the extension's working folder.
+const JAR_PREFIX: &str = "xslt-tools-";
 
-struct XsltExtension;
+#[derive(Default)]
+struct XsltExtension {
+    /// The downloaded jar, once found or fetched in this session.
+    cached_jar: Option<String>,
+}
 
 /// The command line that starts the jar: java, its options, and the jar.
 struct Launch {
@@ -23,7 +34,7 @@ struct Launch {
 impl XsltExtension {
     /// Reads `lsp.xslt-ls.settings` (`java`, `jar`, `jvm_args`); both the language server
     /// and the debug adapter use them.
-    fn launch(worktree: &Worktree) -> Result<Launch, String> {
+    fn launch(&mut self, worktree: &Worktree, id: Option<&LanguageServerId>) -> Result<Launch, String> {
         let settings = LspSettings::for_worktree(SERVER_ID, worktree).ok();
         let custom = settings.as_ref().and_then(|s| s.settings.clone());
         let get = |key: &str| -> Option<String> {
@@ -63,7 +74,10 @@ impl XsltExtension {
                 "Java 21 or newer was not found. Install it, or set lsp.xslt-ls.settings.java to the java binary."
                     .to_string()
             })?;
-        let jar = get("jar").map(expand).unwrap_or_else(|| format!("{home}/{DEFAULT_JAR}"));
+        let jar = match get("jar") {
+            Some(j) => expand(j),
+            None => self.server_jar(id)?,
+        };
 
         let mut args: Vec<String> = custom
             .as_ref()
@@ -75,19 +89,101 @@ impl XsltExtension {
         args.push(jar);
         Ok(Launch { java, args, env })
     }
+
+    /// The jar from the latest xslt-tools release, downloaded once per version. Offline, the
+    /// newest jar downloaded earlier is used.
+    fn server_jar(&mut self, id: Option<&LanguageServerId>) -> Result<String, String> {
+        if let Some(jar) = &self.cached_jar {
+            if fs::metadata(jar).is_ok_and(|m| m.is_file()) {
+                return Ok(jar.clone());
+            }
+        }
+        let status = |s: LanguageServerInstallationStatus| {
+            if let Some(id) = id {
+                zed::set_language_server_installation_status(id, &s);
+            }
+        };
+        status(LanguageServerInstallationStatus::CheckingForUpdate);
+        let jar = match Self::download_latest(&status) {
+            Ok(jar) => jar,
+            Err(e) => match Self::downloaded_jars().pop() {
+                Some(jar) => jar,
+                None => {
+                    let msg = format!(
+                        "could not download xslt-tools from github.com/{SERVER_REPO}: {e}. \
+                         Set lsp.xslt-ls.settings.jar to a local xslt-tools jar instead."
+                    );
+                    status(LanguageServerInstallationStatus::Failed(msg.clone()));
+                    return Err(msg);
+                }
+            },
+        };
+        status(LanguageServerInstallationStatus::None);
+        // An absolute path: java runs in the project folder, not in the extension's.
+        let abs = std::env::current_dir()
+            .map_err(|e| format!("extension folder: {e}"))?
+            .join(&jar)
+            .to_string_lossy()
+            .into_owned();
+        self.cached_jar = Some(abs.clone());
+        Ok(abs)
+    }
+
+    fn download_latest(status: &dyn Fn(LanguageServerInstallationStatus)) -> Result<String, String> {
+        let release = zed::latest_github_release(
+            SERVER_REPO,
+            GithubReleaseOptions { require_assets: true, pre_release: false },
+        )?;
+        let version = release.version.trim_start_matches('v');
+        let asset_name = format!("xslt-tools-{version}-all.jar");
+        let asset = release
+            .assets
+            .iter()
+            .find(|a| a.name == asset_name)
+            .ok_or_else(|| format!("release {} has no {asset_name}", release.version))?;
+        let jar = format!("{JAR_PREFIX}{version}.jar");
+        if !fs::metadata(&jar).is_ok_and(|m| m.is_file()) {
+            status(LanguageServerInstallationStatus::Downloading);
+            zed::download_file(&asset.download_url, &jar, DownloadedFileType::Uncompressed)
+                .map_err(|e| format!("downloading {asset_name}: {e}"))?;
+            for old in Self::downloaded_jars() {
+                if old != jar {
+                    fs::remove_file(&old).ok();
+                }
+            }
+        }
+        Ok(jar)
+    }
+
+    /// Jars downloaded earlier, oldest version first.
+    fn downloaded_jars() -> Vec<String> {
+        let mut jars: Vec<(Vec<u64>, String)> = fs::read_dir(".")
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|e| e.file_name().into_string().ok())
+            .filter_map(|name| {
+                let version = name.strip_prefix(JAR_PREFIX)?.strip_suffix(".jar")?;
+                let key = version.split(['.', '-']).map(|p| p.parse().unwrap_or(0)).collect();
+                Some((key, name))
+            })
+            .collect();
+        jars.sort();
+        jars.into_iter().map(|(_, name)| name).collect()
+    }
 }
 
 impl zed::Extension for XsltExtension {
     fn new() -> Self {
-        XsltExtension
+        XsltExtension::default()
     }
 
     fn language_server_command(
         &mut self,
-        _id: &LanguageServerId,
+        id: &LanguageServerId,
         worktree: &Worktree,
     ) -> Result<zed::Command, String> {
-        let mut l = Self::launch(worktree)?;
+        let mut l = self.launch(worktree, Some(id))?;
         l.args.push("lsp".into());
         Ok(zed::Command {
             command: l.java,
@@ -122,7 +218,7 @@ impl zed::Extension for XsltExtension {
         if let Some(obj) = cfg.as_object_mut() {
             obj.entry("cwd").or_insert_with(|| serde_json::Value::String(root.clone()));
         }
-        let mut l = Self::launch(worktree)?;
+        let mut l = self.launch(worktree, None)?;
         l.args.push("dap".into());
         Ok(DebugAdapterBinary {
             command: Some(l.java),
