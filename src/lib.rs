@@ -6,10 +6,10 @@
 use std::fs;
 
 use zed_extension_api::{
-    self as zed, serde_json, settings::LspSettings, DebugAdapterBinary, DebugConfig, DebugRequest,
-    DebugScenario, DebugTaskDefinition, DownloadedFileType, GithubReleaseOptions,
-    LanguageServerId, LanguageServerInstallationStatus, StartDebuggingRequestArguments,
-    StartDebuggingRequestArgumentsRequest, TaskTemplate, Worktree,
+    self as zed, DebugAdapterBinary, DebugConfig, DebugRequest, DebugScenario, DebugTaskDefinition,
+    DownloadedFileType, GithubReleaseOptions, LanguageServerId, LanguageServerInstallationStatus,
+    StartDebuggingRequestArguments, StartDebuggingRequestArgumentsRequest, TaskTemplate, Worktree,
+    serde_json, settings::LspSettings,
 };
 
 const SERVER_ID: &str = "xslt-ls";
@@ -34,7 +34,11 @@ struct Launch {
 impl XsltExtension {
     /// Reads `lsp.xslt-ls.settings` (`java`, `jar`, `jvm_args`); both the language server
     /// and the debug adapter use them.
-    fn launch(&mut self, worktree: &Worktree, id: Option<&LanguageServerId>) -> Result<Launch, String> {
+    fn launch(
+        &mut self,
+        worktree: &Worktree,
+        id: Option<&LanguageServerId>,
+    ) -> Result<Launch, String> {
         let settings = LspSettings::for_worktree(SERVER_ID, worktree).ok();
         let custom = settings.as_ref().and_then(|s| s.settings.clone());
         let get = |key: &str| -> Option<String> {
@@ -83,7 +87,11 @@ impl XsltExtension {
             .as_ref()
             .and_then(|v| v.get("jvm_args"))
             .and_then(|v| v.as_array())
-            .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect())
+            .map(|a| {
+                a.iter()
+                    .filter_map(|x| x.as_str().map(str::to_string))
+                    .collect()
+            })
             .unwrap_or_else(|| vec!["-Xss8m".into(), "-XX:+UseSerialGC".into()]);
         args.push("-jar".into());
         args.push(jar);
@@ -93,10 +101,10 @@ impl XsltExtension {
     /// The jar from the latest xslt-tools release, downloaded once per version. Offline, the
     /// newest jar downloaded earlier is used.
     fn server_jar(&mut self, id: Option<&LanguageServerId>) -> Result<String, String> {
-        if let Some(jar) = &self.cached_jar {
-            if fs::metadata(jar).is_ok_and(|m| m.is_file()) {
-                return Ok(jar.clone());
-            }
+        if let Some(jar) = &self.cached_jar
+            && fs::metadata(jar).is_ok_and(|m| m.is_file())
+        {
+            return Ok(jar.clone());
         }
         let status = |s: LanguageServerInstallationStatus| {
             if let Some(id) = id {
@@ -129,10 +137,15 @@ impl XsltExtension {
         Ok(abs)
     }
 
-    fn download_latest(status: &dyn Fn(LanguageServerInstallationStatus)) -> Result<String, String> {
+    fn download_latest(
+        status: &dyn Fn(LanguageServerInstallationStatus),
+    ) -> Result<String, String> {
         let release = zed::latest_github_release(
             SERVER_REPO,
-            GithubReleaseOptions { require_assets: true, pre_release: false },
+            GithubReleaseOptions {
+                require_assets: true,
+                pre_release: false,
+            },
         )?;
         let version = release.version.trim_start_matches('v');
         let asset_name = format!("xslt-tools-{version}-all.jar");
@@ -164,7 +177,10 @@ impl XsltExtension {
             .filter_map(|e| e.file_name().into_string().ok())
             .filter_map(|name| {
                 let version = name.strip_prefix(JAR_PREFIX)?.strip_suffix(".jar")?;
-                let key = version.split(['.', '-']).map(|p| p.parse().unwrap_or(0)).collect();
+                let key = version
+                    .split(['.', '-'])
+                    .map(|p| p.parse().unwrap_or(0))
+                    .collect();
                 Some((key, name))
             })
             .collect();
@@ -212,11 +228,12 @@ impl zed::Extension for XsltExtension {
         if adapter_name != ADAPTER {
             return Err(format!("unknown debug adapter {adapter_name}"));
         }
-        let mut cfg: serde_json::Value =
-            serde_json::from_str(&config.config).map_err(|e| format!("invalid debug configuration: {e}"))?;
+        let mut cfg: serde_json::Value = serde_json::from_str(&config.config)
+            .map_err(|e| format!("invalid debug configuration: {e}"))?;
         let root = worktree.root_path();
         if let Some(obj) = cfg.as_object_mut() {
-            obj.entry("cwd").or_insert_with(|| serde_json::Value::String(root.clone()));
+            obj.entry("cwd")
+                .or_insert_with(|| serde_json::Value::String(root.clone()));
         }
         let mut l = self.launch(worktree, None)?;
         l.args.push("dap".into());
@@ -243,7 +260,9 @@ impl zed::Extension for XsltExtension {
         }
         match config.get("request").and_then(|r| r.as_str()) {
             Some("launch") | None => Ok(StartDebuggingRequestArgumentsRequest::Launch),
-            Some(other) => Err(format!("the XSLT debugger cannot '{other}'; use \"request\": \"launch\"")),
+            Some(other) => Err(format!(
+                "the XSLT debugger cannot '{other}'; use \"request\": \"launch\""
+            )),
         }
     }
 
@@ -283,12 +302,20 @@ impl zed::Extension for XsltExtension {
         if !is_xslt || build_task.args.first().map(String::as_str) != Some("run") {
             return None;
         }
-        let file = build_task.args.iter().skip(1).find(|a| !a.starts_with("--"))?.clone();
+        let file = build_task
+            .args
+            .iter()
+            .skip(1)
+            .find(|a| !a.starts_with("--"))?
+            .clone();
         let mut cfg = serde_json::json!({ "request": "launch", "file": file });
-        if let Some(i) = build_task.args.iter().position(|a| a == "--scenario" || a == "-s") {
-            if let Some(name) = build_task.args.get(i + 1) {
-                cfg["scenario"] = serde_json::Value::String(name.clone());
-            }
+        if let Some(i) = build_task
+            .args
+            .iter()
+            .position(|a| a == "--scenario" || a == "-s")
+            && let Some(name) = build_task.args.get(i + 1)
+        {
+            cfg["scenario"] = serde_json::Value::String(name.clone());
         }
         if let Some(cwd) = build_task.cwd {
             cfg["cwd"] = serde_json::Value::String(cwd);
