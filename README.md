@@ -7,7 +7,7 @@ This extension adds the XSLT language to Zed, with highlighting, an outline, run
 ## Requirements
 
 - **Java 21 or newer.** The extension looks at the `java` setting, then `JAVA_HOME`, then `java` on the `PATH`.
-- **For the run tasks**, the `xslt` command on the `PATH` (see [Running transformations](#running-transformations)). The language server and the debugger don't need it.
+- **For the run tasks**, the small `xslt` launcher on the `PATH` (see [Running transformations](#running-transformations)). The language server and the debugger don't need it.
 
 ## Install
 
@@ -59,7 +59,14 @@ The ▶ next to the stylesheet's root element (or **task: spawn**) offers:
 
 Errors and `xsl:message` output appear as `file:line:col: …`, which Zed's terminal links to the source.
 
-Zed tasks run shell commands and can't reach the jar the extension downloaded, so these tasks need the `xslt` command. Install it from the [xslt-tools release](https://github.com/hutchkintoot/xslt-tools#install).
+These tasks run the `xslt` command, a small launcher that uses the jar the extension downloaded, so it follows the extension's updates. Install it once:
+
+```sh
+curl -fsSL -o ~/.local/bin/xslt https://github.com/hutchkintoot/xslt-tools/releases/latest/download/xslt
+chmod +x ~/.local/bin/xslt
+```
+
+`~/.local/bin` must be on the `PATH`. The launcher works as long as the extension has downloaded the jar, which happens the first time Zed opens an XSLT file. See [xslt-tools](https://github.com/hutchkintoot/xslt-tools#install) for the other ways it finds a jar.
 
 ## Debugging
 
