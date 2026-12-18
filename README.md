@@ -99,8 +99,12 @@ Not available: mapping output back to the instruction that wrote it, trace histo
 ## Development
 
 ```sh
+cargo fmt --check
+cargo clippy --release --target wasm32-wasip2 -- -D warnings
 cargo build --release --target wasm32-wasip2    # check that the extension compiles
 ```
+
+CI (`.github/workflows/ci.yml`) runs the same three on pushes to `main` and on pull requests, and checks that the JSON files parse.
 
 To work on the server at the same time, build xslt-tools and point the `jar` setting at it. After changing the extension, use **Rebuild** on it in Zed's Extensions page. After changing the jar, run **editor: restart language server**.
 
