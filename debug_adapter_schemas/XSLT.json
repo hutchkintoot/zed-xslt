@@ -8,11 +8,11 @@
     },
     "file": {
       "type": "string",
-      "description": "A stylesheet or XML document to run, resolved like `xslt run`: its scenario in .zed/xslt.json, the stylesheet's initial template, or the document's xml-stylesheet processing instruction. Usually \"$ZED_FILE\"."
+      "description": "A stylesheet or XML document to run, resolved like `xslt run`: its scenario in .zed/xslt.json or .xslt/scenarios.json, the stylesheet's initial template, or the document's xml-stylesheet processing instruction. Usually \"$ZED_FILE\"."
     },
     "scenario": {
       "type": "string",
-      "description": "Name of a transformation scenario in .zed/xslt.json."
+      "description": "Name of a transformation scenario in .zed/xslt.json or .xslt/scenarios.json."
     },
     "stylesheet": {
       "type": "string",

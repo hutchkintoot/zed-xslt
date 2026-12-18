@@ -1,6 +1,7 @@
 # XSLT for Zed (Saxon-HE)
 
 Edit, validate, run and debug XSLT 1.0, 2.0 and 3.0 stylesheets in Zed.
+The server is editor-neutral (standard LSP and DAP), so other editors can use it too: see [Other editors](#other-editors).
 
 | Part | What it is |
 |---|---|
@@ -51,7 +52,7 @@ Settings (Zed `settings.json`), all optional:
 
 ## Running transformations
 
-Scenarios, like Oxygen's transformation scenarios, live in `.zed/xslt.json` in the project (JSON with `//` comments allowed). Paths are relative to the folder holding `.zed/`:
+Scenarios, like Oxygen's transformation scenarios, live in `.zed/xslt.json` or `.xslt/scenarios.json` in the project (JSON with `//` comments allowed). The editor-neutral `.xslt/scenarios.json` wins if a folder has both. Paths are relative to the folder holding `.zed/` or `.xslt/`:
 
 ```jsonc
 {
@@ -81,7 +82,9 @@ The ▶ next to the stylesheet's root element (or **task: spawn**) offers:
 3. An XML document without a scenario uses its `<?xml-stylesheet href="…"?>`.
 
 Errors and `xsl:message` output appear as `file:line:col: …`, which Zed's terminal links to the source.
-From the shell: `xslt run FILE [--scenario NAME | --pick] [--no-open]`, `xslt scenarios`. The output file opens in Zed (`zed`, then `zeditor`; set `XSLT_EDITOR` to use another command); `--no-open` skips that.
+From the shell: `xslt run FILE [--scenario NAME | --pick] [--no-open]`, `xslt scenarios`.
+
+The output file opens in the editor whose terminal the run happens in: Zed (`zed`, then `zeditor`), VS Code (`code`), Neovim (`nvim --remote` to the parent Neovim) or Emacs (`emacsclient`). In a plain terminal nothing opens. `XSLT_EDITOR` overrides this with a command of your own; the file is appended to it, and `xslt` waits for it to exit, so a terminal editor such as `XSLT_EDITOR=hx` works too. `--no-open` skips opening.
 
 Saxon-HE runs all three versions: `version="1.0"` stylesheets in backwards-compatible mode, 2.0 and 3.0 natively (with XPath 3.1). Schema-aware processing (`xsl:import-schema`), streaming and other Saxon-PE/EE features are not available.
 
@@ -114,6 +117,53 @@ The ▶ in the gutter also offers to debug the run tasks.
 | Output view | The result streams into the debug console (or goes to `output`); `xsl:message` output too |
 
 Not available: mapping output back to the instruction that wrote it, trace history, profiling, and calls to your own `xsl:function`s from the debug console.
+
+## Other editors
+
+`xslt lsp` and `xslt dap` speak plain LSP and DAP over stdio, so any editor with an LSP or DAP client can use them. Run `make install` first so the `xslt` command is on the `PATH` (or use `java -Xss8m -jar ~/.local/share/xslt-tools/xslt-tools.jar` in its place). Without the Zed extension you get the language server, the debugger and `xslt run`, but not the XSLT highlighting and outline, which come from the extension.
+
+- Initialization option `validateDelayMs` (default 400) sets how long the server waits after a change before validating.
+- Completion uses snippets (tab stops for attribute values and arguments) when the client says it supports them, and plain text otherwise.
+
+**Neovim** (0.11+), in `init.lua`. Neovim already gives `.xsl`/`.xslt` the filetype `xslt`:
+
+```lua
+vim.lsp.config("xslt_ls", { cmd = { "xslt", "lsp" }, filetypes = { "xslt" }, root_markers = { ".xslt", ".zed", ".git" } })
+vim.lsp.enable("xslt_ls")
+
+-- debugger, with nvim-dap
+local dap = require("dap")
+dap.adapters.xslt = { type = "executable", command = "xslt", args = { "dap" } }
+dap.configurations.xslt = {
+  { type = "xslt", request = "launch", name = "Run this file", file = "${file}", cwd = "${workspaceFolder}" },
+}
+```
+
+**Helix**, in `languages.toml`:
+
+```toml
+[language-server.xslt-ls]
+command = "xslt"
+args = ["lsp"]
+
+[[language]]
+name = "xslt"
+scope = "text.xml.xslt"
+file-types = ["xsl", "xslt"]
+grammar = "xml"
+block-comment-tokens = { start = "<!--", end = "-->" }
+language-servers = ["xslt-ls"]
+```
+
+**Emacs** (eglot), assuming `.xsl` files open in `nxml-mode`:
+
+```elisp
+(add-to-list 'eglot-server-programs '(nxml-mode . ("xslt" "lsp")))
+```
+
+**VS Code** can't start a language server from settings alone: it needs a small extension that launches `xslt lsp` with `vscode-languageclient`, and declares a debugger type that runs `xslt dap`.
+
+The debugger's launch settings are the same everywhere: `file`, `scenario`, `stylesheet`, `source`, `output`, `params`, `initialTemplate`, `initialMode`, `stopOnEntry`, `cwd` (see `extension/debug_adapter_schemas/XSLT.json`).
 
 ## Development
 
