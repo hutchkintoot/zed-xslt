@@ -4,6 +4,8 @@ Edit, validate, run and debug XSLT 1.0, 2.0 and 3.0 stylesheets in [Zed](https:/
 
 This extension adds the XSLT language to Zed, with highlighting, an outline, run tasks and debugger integration. The work itself is done by [xslt-tools](https://github.com/hutchkintoot/xslt-tools), an editor-neutral language server, debug adapter and runner. The extension downloads it from xslt-tools' latest release.
 
+The [manual](docs/manual.md) walks through every feature with screenshots, using the sample project in [`examples/`](examples).
+
 ## Requirements
 
 - **Java 21 or newer.** The extension looks at the `java` setting, then `JAVA_HOME`, then `java` on the `PATH`.
