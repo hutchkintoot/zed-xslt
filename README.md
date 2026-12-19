@@ -36,23 +36,25 @@ All optional, in Zed's `settings.json`:
       "jar": "~/.local/share/xslt-tools/xslt-tools.jar",
       "jvm_args": ["-Xss8m", "-Xmx1g"]
     },
-    "initialization_options": { "validateDelayMs": 400 }
+    "initialization_options": { "validateDelayMs": 400, "loadExtensions": false }
   }
 }
 ```
 
 - **`jar`** uses a local xslt-tools jar instead of downloading one. Use it for development, or when offline on first use.
 - **`jvm_args`** replaces the default JVM options, `-Xss8m -XX:+UseSerialGC`.
+- **`validateDelayMs`** is how long the language server waits after a change before validating.
+- **`loadExtensions`** lets the language server run the project's Saxon initializer, so calls to its Java extension functions are checked. It is off by default because that runs the project's own code as soon as you open one of its stylesheets: turn it on only for projects you trust.
 
 The language server and the debugger both use these settings.
 
 ## Editing
 
-You get diagnostics from Saxon as you type, warnings for features newer than the stylesheet's `version`, completion, hover docs, go to definition, references and rename across the include/import tree, and an outline. The details are in [xslt-tools' README](https://github.com/hutchkintoot/xslt-tools#language-server).
+You get diagnostics from Saxon as you type, warnings for features newer than the stylesheet's `version`, completion, hover docs, go to definition, references and rename across the include/import tree, and an outline. Your own functions are completed by namespace URI, with their signature, and hover and completion show the comment or `xd:doc` written before them. Includes and imports are followed through the project's XML catalogs. The details are in [xslt-tools' README](https://github.com/hutchkintoot/xslt-tools#language-server).
 
 ## Running transformations
 
-Transformation scenarios, like Oxygen's, live in `.zed/xslt.json` (or the editor-neutral `.xslt/scenarios.json`). The format is described in [xslt-tools' README](https://github.com/hutchkintoot/xslt-tools#running-transformations); `examples/` has a working set.
+Transformation scenarios, like Oxygen's, live in `.zed/xslt.json` (or the editor-neutral `.xslt/scenarios.json`). The format is described in [xslt-tools' README](https://github.com/hutchkintoot/xslt-tools#running-transformations); `examples/` has a working set. The same file can list the project's XML catalogs (`catalogs`, or else `XML_CATALOG_FILES` is used) and a Saxon initializer for Java extension functions (`classpath` and `initializer`); running, debugging and the language server all use them.
 
 The ▶ next to the stylesheet's root element (or **task: spawn**) offers:
 
@@ -83,6 +85,8 @@ The debugger works like Oxygen's XSLT debugger, within what Zed's debugger panel
 ]
 ```
 
+`catalogs`, `classpath` and `initializer` in a configuration replace the project's for that session.
+
 The ▶ in the gutter also offers to debug the run tasks.
 
 | Oxygen | Here |
@@ -91,9 +95,9 @@ The ▶ in the gutter also offers to debug the run tasks.
 | Breakpoints in the XML source | Set a breakpoint on a line of the source document: the debugger stops when a node on that line becomes the context item |
 | Step into / over / out | The same; *over* stays at the current template level, so it does not descend into `xsl:apply-templates` |
 | Stack | Templates (`template match="book"`), named templates, functions, global variables being evaluated |
-| Source highlight of the context node | The frame below the top one, `context: <book id="b2">`, points at the context node in the XML: select it to open the source there |
-| Variables | **Context** (`.`, `position()`, `last()`, mode, template rule, `current-group()`, `current-grouping-key()`, `regex-group()`), **Locals**, **Globals**; nodes, sequences, maps and arrays expand |
-| XPath watch / evaluation | Watch expressions and the debug console evaluate XPath in the selected frame, with its context item and variables. Hovering a variable shows its value |
+| Source highlight of the context node | The frame below the top one, `context: <book id="b2">`, points at the context node in the XML: select it to open the source there. Nodes of trees the stylesheet built itself have no place in a file, so they get no such frame |
+| Variables | **Context** (`.`, `position()`, `last()`, mode, template rule, `current-group()`, `current-grouping-key()`, `regex-group()`), **Locals** (constant ones included), **Globals**; nodes, sequences, maps and arrays expand |
+| XPath watch / evaluation | Watch expressions, the debug console, breakpoint conditions and log points evaluate XPath in the selected frame, with its context item and variables, and XSLT's own functions (`current-group()`, `key()`, `document()`, …) as they stand there. Hovering a variable shows its value |
 | Output view | The result streams into the debug console (or goes to `output`); `xsl:message` output too |
 
 Not available: mapping output back to the instruction that wrote it, trace history, profiling, and calls to your own `xsl:function`s from the debug console.

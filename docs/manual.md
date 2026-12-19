@@ -81,6 +81,8 @@ Completion opens as you type, or with **ctrl-space**.
 - In XPath (`select`, `test`, `match`, `{…}`): functions for the stylesheet's version, axes, your stylesheet functions, and `$` variables in scope.
 - Template names in `call-template`, parameter names in `with-param`, key names in `key('…')`, and files in `href`.
 
+Your own functions are matched by namespace URI, not by prefix. If `common.xsl` declares `f:money` and another stylesheet binds the same URI to `money:`, typing `money:` offers it as `money:money`. Where no prefix is bound to the URI, XPath 3.0 gets the `Q{uri}money` form. Each function shows its signature, built from `as` and its `xsl:param`s, and inserts a placeholder for each argument.
+
 ![Completing XSLT instructions after <xsl:](images/completion.png)
 
 The grey line above the list, with **Alt**, is a suggestion from Zed's own edit prediction, not from this extension.
@@ -92,6 +94,15 @@ The grey line above the list, with **Alt**, is a suggestion from Zed's own edit 
 ### Hover
 
 Hover the mouse over a name, or press **ctrl-k ctrl-i**. For your own functions, templates and variables you see the declaration and the file. For instructions, attributes and built-in functions you see what they do and the version that introduced them.
+
+To document a function of your own, put an XML comment, or an Oxygen `xd:doc` element (namespace `http://www.oxygenxml.com/ns/doc/xsl`, using its `xd:short` and `xd:detail`), just before its `xsl:function`. Hover and completion show that text:
+
+```xml
+<!-- Formats an amount in $currency with two decimals: 1234.5 gives $1,234.50. -->
+<xsl:function name="f:money" as="xs:string">
+```
+
+When a call has a number of arguments that no declaration of the function takes, hover says so and lists the numbers that are declared.
 
 ![Hover over f:money, declared in common.xsl](images/hover.png)
 
@@ -179,6 +190,39 @@ Scenarios, like Oxygen's transformation scenarios, live in `.zed/xslt.json` at t
 
 Paths are relative to the folder that holds `.zed/`. The full format is described in [xslt-tools' README](https://github.com/hutchkintoot/xslt-tools#running-transformations).
 
+### XML catalogs
+
+If your stylesheets include or import modules by URIs that an OASIS XML catalog maps to local files, as DocBook, DITA or TEI stylesheets often do, list the catalogs at the top of the scenario file:
+
+```jsonc
+{
+  "catalogs": ["catalogs/catalog.xml", "~/xml/catalogs/tei.xml"],
+  "scenarios": [ … ]
+}
+```
+
+Running, debugging and the language server all use them. `xsl:include` and `xsl:import`, `doc()` and `document()`, and the DTDs and external entities of source documents resolve through them, so diagnostics, completion, go to definition, references and rename follow mapped modules too. Edits to the scenario file or to a catalog take effect without restarting anything. Without a `catalogs` list, the catalogs in the `XML_CATALOG_FILES` environment variable are used.
+
+### Extension functions in Java
+
+Saxon-HE can call extension functions written in Java. Register them with a Saxon initializer, a class implementing `net.sf.saxon.lib.Initializer` (the same as Saxon's `-init:` option), and name it and where its classes are at the top of the scenario file:
+
+```jsonc
+{
+  "classpath": ["lib/my-functions.jar", "build/classes"],
+  "initializer": "com.example.MyInitializer",
+  "scenarios": [ … ]
+}
+```
+
+`classpath` lists jars and class folders, relative to the project. `initializer` is a class name or a list of them. Saxon always comes from xslt-tools, so compile against Saxon-HE 12; a copy of Saxon in your jars is ignored. If a class is missing, is not an initializer, or fails, the run stops with a message saying so.
+
+Running and debugging use the initializer. The language server does not by default, because it would run the project's Java code as soon as you open one of its stylesheets. While it is off, calls to functions in namespaces other than the built-in ones and your stylesheets' own are not reported as errors, and a note on the first such call explains why. For projects you trust, turn it on in Zed's settings so those calls are checked too:
+
+```json
+"lsp": { "xslt-ls": { "initialization_options": { "loadExtensions": true } } }
+```
+
 ### Errors
 
 Errors and `xsl:message` output are printed as `file:line:column: …`. Ctrl-click the location in the terminal to jump there.
@@ -206,6 +250,7 @@ Run **debugger: start** (**F4**). It lists the configurations in `.zed/debug.jso
 - **`scenario`** runs a named scenario.
 - **`stylesheet`**, **`source`**, **`output`**, **`params`**, **`initialTemplate`** and **`initialMode`** spell the run out instead.
 - **`stopOnEntry`** stops at the first instruction.
+- **`catalogs`**, **`classpath`** and **`initializer`** replace the project's [catalogs](#xml-catalogs) and [extension functions](#extension-functions-in-java) for this session. `"catalogs": []` turns catalogs off.
 
 The ▶ in the gutter also offers to debug the run tasks. All arguments are listed in [xslt-tools' README](https://github.com/hutchkintoot/xslt-tools#debugger).
 
@@ -219,10 +264,12 @@ The buttons at the top left of the debug panel continue, step over, step into an
 
 When it stops, the **Frames** list shows the templates, named templates and functions being run. Below the top frame, a `context:` entry shows the context node, with its line in the XML.
 
+Only nodes of documents read from a file have a line to show: the source document, and documents loaded with `doc()` or `document()`. A node of a tree the stylesheet built itself, such as a copy of the source made by a preprocessing pass (DocBook xslTNG does this), gets no `context:` entry and no line in **Variables**, and does not stop at [breakpoints in the XML source](#breakpoints-in-the-xml-source).
+
 **Variables** has three scopes:
 
 - **Context:** the context item `.`, `position()`, `last()`, the mode, `current-group()` and `current-grouping-key()`, `regex-group()`, and where the context node is in the source.
-- **Locals** and **Globals.**
+- **Locals** and **Globals.** Locals include variables with a constant value, such as `<xsl:variable name="sep" select="', '"/>`, which Saxon optimizes away.
 
 Nodes, sequences, maps and arrays expand.
 
@@ -230,7 +277,9 @@ Nodes, sequences, maps and arrays expand.
 
 ### Evaluating XPath
 
-Type XPath in the debug console's **Evaluate** field. It is evaluated in the selected frame, with its context item and variables. Hovering a variable in the stylesheet shows its value, and watch expressions work the same way.
+Type XPath in the debug console's **Evaluate** field. It is evaluated in the selected frame, with its context item and variables. Hovering a variable in the stylesheet shows its value, and watch expressions, breakpoint conditions and log points work the same way.
+
+XSLT's own functions work there as well, with the values they have where the transformation stopped: `current()`, `current-group()`, `current-grouping-key()`, `regex-group()`, `key()`, `document()`, `system-property()` and the `*-available()` functions. So inside `xsl:for-each-group` you can evaluate `count(current-group())`.
 
 ![Evaluating XPath in the debug console](images/debug-console.png)
 
@@ -244,7 +293,7 @@ Set a breakpoint on a line of the source document. The debugger stops when a nod
 
 ### What isn't available
 
-Mapping output back to the instruction that wrote it, trace history, profiling, and calling your own `xsl:function`s from the debug console.
+Mapping output back to the instruction that wrote it, trace history, profiling, and calling your own `xsl:function`s from the debug console (it says so if you try).
 
 ## Troubleshooting
 
@@ -256,6 +305,10 @@ Mapping output back to the instruction that wrote it, trace history, profiling, 
 
 **No errors, completion or hover.** The language server may not have started. **zed: open log** shows why, for example Java not found or the download failing. The server's own messages are in **dev: open language server logs**, under *XSLT Language Server*. Offline on first use, set the `jar` setting to a local xslt-tools jar.
 
-**The language server or the debugger needs other options.** Settings go under `lsp.xslt-ls` in Zed's `settings.json`: the Java to use, a local jar, and JVM options. They are listed in the [README](../README.md#settings).
+**An included module isn't found, but the run works with Oxygen or Saxon's `-catalog`.** The module is probably mapped by an XML catalog. List the catalog in the scenario file (see [XML catalogs](#xml-catalogs)) or in `XML_CATALOG_FILES`.
+
+**Calls to Java extension functions fail.** Running and debugging need the `classpath` and `initializer` in the scenario file (see [Extension functions in Java](#extension-functions-in-java)). The language server checks those calls only with `loadExtensions` on; otherwise it leaves them alone.
+
+**The language server or the debugger needs other options.** Settings go under `lsp.xslt-ls` in Zed's `settings.json`: the Java to use, a local jar, JVM options and `loadExtensions`. They are listed in the [README](../README.md#settings).
 
 **Working on the extension itself.** After you change it, run **zed: rebuild dev extension**. Changes to `languages/xslt/tasks.json` take effect only after Zed is restarted. After changing the jar, run **editor: restart language server**.

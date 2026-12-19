@@ -5,6 +5,7 @@
                 xmlns:f="urn:example:functions"
                 exclude-result-prefixes="xs f">
 
+  <!-- Formats an amount in $currency with two decimals: 1234.5 gives $1,234.50. -->
   <xsl:function name="f:money" as="xs:string">
     <xsl:param name="amount" as="xs:decimal"/>
     <xsl:sequence select="concat($currency, format-number($amount, '#,##0.00'))"/>
