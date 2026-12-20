@@ -13,10 +13,7 @@ The [manual](docs/manual.md) walks through every feature with screenshots, using
 
 ## Install
 
-Until it's in Zed's extension registry, install it as a dev extension. You need Rust installed with rustup, which Zed uses to compile dev extensions, and Zed must be restarted after installing Rust so it finds `cargo`.
-
-1. Clone this repository.
-2. In Zed, run **zed: install dev extension** from the command palette and choose the clone.
+In Zed, open the Extensions page (**zed: extensions** in the command palette), search for **XSLT (Saxon)** and install it. To work on the extension itself, see [Development](#development).
 
 `.xsl` and `.xslt` files open as **XSLT**. To use other file names, such as `.xml` stylesheets, add this to Zed's settings:
 
@@ -104,6 +101,12 @@ Not available: mapping output back to the instruction that wrote it, trace histo
 
 ## Development
 
+To try a change, install the extension from a clone as a dev extension. You need Rust installed with rustup, which Zed uses to compile dev extensions, and Zed must be restarted after installing Rust so it finds `cargo`.
+
+1. Uninstall XSLT (Saxon) from the Extensions page if it is installed from the registry.
+2. Clone this repository.
+3. In Zed, run **zed: install dev extension** from the command palette and choose the clone.
+
 ```sh
 cargo fmt --check
 cargo clippy --release --target wasm32-wasip2 -- -D warnings
@@ -113,6 +116,8 @@ cargo build --release --target wasm32-wasip2    # check that the extension compi
 CI (`.github/workflows/ci.yml`) runs the same three on pushes to `main` and on pull requests, and checks that the JSON files parse.
 
 To work on the server at the same time, build xslt-tools and point the `jar` setting at it. After changing the extension, use **Rebuild** on it in Zed's Extensions page. After changing the jar, run **editor: restart language server**.
+
+The extension declares the `xml` grammar at the same revision as Zed's XML extension and the XSpec extension. When the XML extension moves to a new revision, update `extension.toml` here too.
 
 `debug_adapter_schemas/XSLT.json` is a copy of xslt-tools' `schemas/debug-launch.schema.json`. Update it when the launch arguments change.
 
